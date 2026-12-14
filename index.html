@@ -83,7 +83,7 @@ html,body{height:100%;overflow:hidden;background:#0b0716;font-family:system-ui,-
     <div class="card" id="cardTruck">
       <canvas id="pvTruck" width="340" height="210"></canvas>
       <div class="cname">🚚 Leo</div>
-      <div class="ctag">The Monster Truck · stora vreten i skymningscanjonen</div>
+      <div class="ctag">The Monster Truck · Stora vreden i skymningen</div>
       <div class="cbest" id="bestTruck"></div>
       <div class="cplay">SPELA</div>
     </div>
@@ -174,6 +174,8 @@ const THEMES = {
   }
 };
 const RAINBOW = ['#ff5d5d', '#ffa94d', '#ffe066', '#69db7c', '#4dabf7', '#b197fc'];
+const MUD = ['#54371f', '#6b4a2f', '#7a5230', '#3f2a16', '#8a5a33'];
+const GLITTER = ['#ffffff', '#fff6c8', '#ffd93b', '#ff9ecb', '#ffe066', '#c9f0ff', '#b8e986'];
 
 /* ---------- static backdrop seeds ---------- */
 const ridgeFar = [], ridgeNear = [], stars = [], clouds = [];
@@ -362,9 +364,24 @@ function emitDust() {
   const x = cx + laneF * laneW;
   if (theme === 'truck') {
     for (const s of [-26, 26]) addPart(x + s + rand(-6, 6), baseY - 4, rand(-30, 30), rand(35, 85), 60, 0.5, rand(3, 7), TH.dust);
+    // Lerastänk från hjulen (bara när den kör i marken)
+    if (jumpT < 0) {
+      for (const s of [-26, 26]) {
+        for (let i = 0; i < 3; i++) {
+          addPart(x + s + rand(-5, 5), baseY - rand(2, 12), s * rand(0.3, 1.4) + rand(-25, 25), -rand(50, 170), 480,
+            rand(0.35, 0.6), rand(2.5, 5.5), MUD[(Math.random() * MUD.length) | 0], Math.random() < 0.55 ? 'r' : 'c');
+        }
+      }
+    }
   } else {
-    const col = RAINBOW[(Math.random() * RAINBOW.length) | 0];
-    addPart(x + rand(-18, 18), baseY - 6, rand(-24, 24), rand(20, 60), -18, 0.6, rand(1.6, 3.4), col, Math.random() < 0.3 ? 's' : 'c');
+    // Glitter + stjärnor från marken och hela kroppen
+    for (let i = 0; i < 3; i++) {
+      const fromBody = Math.random() < 0.6;
+      const col = Math.random() < 0.5 ? GLITTER[(Math.random() * GLITTER.length) | 0] : RAINBOW[(Math.random() * RAINBOW.length) | 0];
+      addPart(x + rand(-26, 26), fromBody ? baseY - rand(15, 115) : baseY - 6,
+        rand(-40, 40), fromBody ? rand(-35, 15) : rand(20, 60), fromBody ? -12 : -18,
+        rand(0.5, 0.9), rand(1.4, 3.2), col, Math.random() < 0.55 ? 's' : 'c');
+    }
   }
 }
 function coinBurst(c) {
@@ -385,7 +402,19 @@ function crashDebris() {
 }
 function landDust() {
   const x = cx + laneF * laneW;
-  for (let i = 0; i < 7; i++) addPart(x + rand(-24, 24), baseY - 3, rand(-60, 60), rand(10, 50), 90, 0.4, rand(2.5, 5.5), TH.dust);
+  if (theme === 'truck') {
+    // Stort lerstänk vid landning
+    for (let i = 0; i < 7; i++) addPart(x + rand(-24, 24), baseY - 3, rand(-60, 60), rand(10, 50), 90, 0.4, rand(2.5, 5.5), TH.dust);
+    for (let i = 0; i < 12; i++) {
+      addPart(x + rand(-30, 30), baseY - rand(0, 8), rand(-140, 140), -rand(60, 230), 500,
+        rand(0.4, 0.7), rand(2, 5), MUD[(Math.random() * MUD.length) | 0], Math.random() < 0.6 ? 'r' : 'c');
+    }
+  } else {
+    for (let i = 0; i < 9; i++) {
+      addPart(x + rand(-26, 26), baseY - rand(0, 30), rand(-70, 70), -rand(40, 160), -10,
+        rand(0.5, 0.9), rand(1.6, 3.4), Math.random() < 0.5 ? GLITTER[(Math.random() * GLITTER.length) | 0] : RAINBOW[(Math.random() * RAINBOW.length) | 0], Math.random() < 0.6 ? 's' : 'c');
+    }
+  }
 }
 
 /* ---------- spel-logik ---------- */
@@ -476,7 +505,7 @@ function update(dt) {
   for (let i = speckles.length - 1; i >= 0; i--) { const p = speckles[i]; p.d -= speed * dt; if (p.d < -40 || speckles.length > 95) speckles.splice(i, 1); }
   // damm
   dustAcc += dt;
-  if (dustAcc > 0.05) { dustAcc = 0; emitDust(); }
+  if (dustAcc > (theme === 'truck' ? 0.05 : 0.035)) { dustAcc = 0; emitDust(); }
   updateParts(dt);
   shake = Math.max(0, shake - dt * 2.0);
   if (mult > 7) shake = Math.max(shake, Math.min(0.22, (mult - 7) * 0.018));
