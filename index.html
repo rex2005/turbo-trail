@@ -78,19 +78,19 @@ html,body{height:100%;overflow:hidden;background:#0b0716;font-family:system-ui,-
 
 <div id="menu" class="overlay show">
   <div id="title">TURBO TRAIL</div>
-  <div id="subtitle">Välj tema — vem klarar 30 minuter?</div>
+  <div id="subtitle">Välj tema — toppfart ×28 redan efter 10 minuter!</div>
   <div class="cards">
     <div class="card" id="cardTruck">
       <canvas id="pvTruck" width="340" height="210"></canvas>
-      <div class="cname">🚚 MonsterTruck</div>
-      <div class="ctag">Stora vreten i skymningscanjonen</div>
+      <div class="cname">🚚 Leo</div>
+      <div class="ctag">The Monster Truck · stora vreten i skymningscanjonen</div>
       <div class="cbest" id="bestTruck"></div>
       <div class="cplay">SPELA</div>
     </div>
     <div class="card" id="cardUnicorn">
       <canvas id="pvUnicorn" width="340" height="210"></canvas>
-      <div class="cname">🦄 Unicorn</div>
-      <div class="ctag">Regnbågar, gnistor och sol</div>
+      <div class="cname">🦄 Elinora</div>
+      <div class="ctag">The Unicorn · regnbågar, gnistor och sol</div>
       <div class="cbest" id="bestUnicorn"></div>
       <div class="cplay">SPELA</div>
     </div>
@@ -132,7 +132,7 @@ const fmt = sec => { const m = Math.floor(sec / 60), s = Math.floor(sec % 60); r
 const cvs = $('c');
 let ctx = cvs.getContext('2d');
 let W = 0, H = 0, dpr = 1, cx = 0, horizonY = 0, baseY = 0, laneW = 0;
-const NEAR = 300, DRAW = 1500, SEG = 70, V0 = 260, JH = 100, JD = 0.55;
+const NEAR = 300, DRAW = 1500, SEG = 70, V0 = 260, JH = 150, JD = 0.67;
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   W = window.innerWidth; H = window.innerHeight;
@@ -389,7 +389,7 @@ function landDust() {
 }
 
 /* ---------- spel-logik ---------- */
-function speedAt(t) { return V0 * (1 + Math.pow(t / 600, 3)); }
+function speedAt(t) { return V0 * (1 + Math.min(Math.pow(t / 200, 3), 27)); }
 function hitObs(o) {
   if (Math.abs(laneF - o.lane) > 0.55) return false;
   const inZone = (o.d <= 30 && o.d >= -26) || (o.dPrev > -26 && o.d < 30);
@@ -434,7 +434,8 @@ function update(dt) {
   dist += speed * dt;
   score += dt * (6 + 40 * (mult - 1));
   if (elapsed >= nextMile) {
-    showToast(nextMile >= 1800 ? '30 MINUTER! ×28 FART — OPSSJÖNT?!' : nextMile / 60 + ' MIN — FART ×' + (speedAt(nextMile) / V0).toFixed(1));
+    const mm = nextMile / 60;
+    showToast(nextMile === 600 ? '10 MIN — TOPPFART ×28! 🏁' : nextMile > 600 ? mm + ' MIN — VIDUNDERBELÖNING!' : mm + ' MIN — FART ×' + (speedAt(nextMile) / V0).toFixed(1));
     sfx.mile(); nextMile += 300;
   }
   // spelare
@@ -768,20 +769,35 @@ function drawCoin(c, t) {
 
 /* ---------- ritning: MonsterTruck (bakifrån) ---------- */
 function drawWheel(x, y, r, ang) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-  ctx.fillStyle = '#17140f'; circle(0, 0, r); ctx.fill();
-  ctx.strokeStyle = '#0c0a07'; ctx.lineWidth = 3;
-  for (let k = 0; k < 9; k++) {
-    const a = k * TAU / 9;
-    ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72); ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); ctx.stroke();
+  // Bakifrån: hjulaxeln pekar vänster/höger — fälgarna är utåt,
+  // kameran ser bara däckmönstret på däckets baksida
+  const hw = r * 0.8, hh = r;
+  ctx.save(); ctx.translate(x, y);
+  // Däckkropp (sett på kanten — tjockt rektangulärt däck)
+  ctx.fillStyle = '#14110c';
+  rr(-hw, -hh, hw * 2, hh * 2, r * 0.4); ctx.fill();
+  ctx.strokeStyle = '#060504'; ctx.lineWidth = 2;
+  rr(-hw, -hh, hw * 2, hh * 2, r * 0.4); ctx.stroke();
+  // Däckmönster: ljusa block + mörka fåror som rullar uppåt
+  // (däckets baksida rör sig uppåt när bilen åker ifrån kameran)
+  ctx.save();
+  rr(-hw, -hh, hw * 2, hh * 2, r * 0.4); ctx.clip();
+  const sp = 8;
+  const off = ((-ang * r) % sp + sp) % sp;
+  for (let gy = -hh - sp + off; gy <= hh + sp; gy += sp) {
+    ctx.fillStyle = '#050403';
+    ctx.fillRect(-hw, gy, hw * 2, sp * 0.45);
+    ctx.fillStyle = '#4a4234';
+    ctx.fillRect(-hw, gy + sp * 0.45, hw * 2, sp * 0.55);
   }
-  ctx.fillStyle = '#ff8c42'; circle(0, 0, r * 0.42); ctx.fill();
-  ctx.strokeStyle = '#c95f1f'; ctx.lineWidth = 2;
-  for (let k = 0; k < 4; k++) {
-    const a = k * TAU / 4 + 0.4;
-    ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.16, Math.sin(a) * r * 0.16); ctx.lineTo(Math.cos(a) * r * 0.4, Math.sin(a) * r * 0.4); ctx.stroke();
-  }
-  ctx.fillStyle = '#ffd0a0'; circle(0, 0, r * 0.14); ctx.fill();
+  // mitt-ribba (längsgående) — förstärker djupintrycket
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(-1.8, -hh, 3.6, hh * 2);
+  // kant-skym av fälgen på utsidan (axeln sitter utåt — bara kanten syns)
+  const rx = x < 0 ? -hw + 0.5 : hw - 2.8;
+  ctx.fillStyle = '#c96f1f';
+  rr(rx, -hh * 0.62, 2.3, hh * 1.24, 1.1); ctx.fill();
+  ctx.restore();
   ctx.restore();
 }
 function drawTruck(x, y, s, t, tilt, jump) {
