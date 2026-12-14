@@ -53,6 +53,16 @@ html,body{height:100%;overflow:hidden;background:#0b0716;font-family:system-ui,-
 .pwfill{position:absolute;bottom:0;left:0;height:3px;background:linear-gradient(90deg,#4ade80,#ffd54a);border-radius:2px}
 #toast{position:fixed;top:17%;left:50%;transform:translateX(-50%) scale(.8);z-index:18;background:rgba(8,4,16,.72);border:1px solid rgba(255,213,74,.5);color:#ffd54a;font-weight:900;font-size:clamp(16px,4.6vw,24px);padding:10px 22px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
 #toast.show{opacity:1;transform:translateX(-50%) scale(1)}
+#mission{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:11;background:rgba(8,4,16,.55);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);border:1px solid rgba(255,213,74,.35);border-radius:14px;padding:6px 12px 9px;display:none;flex-direction:column;gap:4px;min-width:180px;max-width:min(64vw,300px);pointer-events:none}
+#mission.show{display:flex}
+#mission.done{border-color:#4ade80}
+.mrow{display:flex;align-items:center;gap:7px;color:#fff;font-size:clamp(11px,3vw,13px);font-weight:700;white-space:nowrap}
+.mico{font-size:14px}
+.mnum{margin-left:auto;color:#ffd54a;font-variant-numeric:tabular-nums;font-weight:800}
+.mbar{height:4px;background:rgba(255,255,255,.14);border-radius:3px;overflow:hidden}
+.mfill{height:100%;width:0;background:linear-gradient(90deg,#ffd54a,#ff9d2e);border-radius:3px;transition:width .25s}
+#mission.done .mfill{background:#4ade80}
+#badgeLine{color:#ffd54a;font-size:clamp(11px,3vw,13px);font-weight:700;margin-top:2px;text-align:center}
 .otitle{font-size:clamp(40px,11vw,76px);font-weight:900;letter-spacing:3px;color:#ff5d5d;text-shadow:0 4px 26px rgba(255,93,93,.45)}
 .newbest{display:none;background:linear-gradient(92deg,#ffd54a,#ff9d2e);color:#3a2400;font-weight:900;padding:7px 20px;border-radius:999px;font-size:clamp(14px,4vw,18px)}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(88vw,420px)}
@@ -87,6 +97,7 @@ html,body{height:100%;overflow:hidden;background:#0b0716;font-family:system-ui,-
 </button>
 <div id="toast"></div>
 <div id="pwbar"></div>
+<div id="mission"><div class="mrow"><span class="mico" id="mIco"></span><span id="mTxt"></span><span class="mnum" id="mNum"></span></div><div class="mbar"><div class="mfill" id="mFill"></div></div></div>
 
 <div id="menu" class="overlay show">
   <div id="title">TURBO TRAIL</div>
@@ -115,6 +126,7 @@ html,body{height:100%;overflow:hidden;background:#0b0716;font-family:system-ui,-
     </div>
   </div>
   <div class="hint">Meny: svep ← / → = byt tema · svep ↑ = starta<br>I spelet: svep ← / → = byt fil (trick i luften!) · svep ↑ = hoppa<br>Desktop: pilar/WASD + mellanslag · Enter = starta</div>
+  <div id="badgeLine"></div>
 </div>
 
 <div id="over" class="overlay">
@@ -127,6 +139,7 @@ html,body{height:100%;overflow:hidden;background:#0b0716;font-family:system-ui,-
     <div class="stat"><div class="slabel">TOPPFART</div><div class="sval" id="ovSpeed">×1.0</div></div>
   </div>
   <div class="bestline">Bästa: <span id="ovBest">0</span></div>
+  <div class="bestline" id="ovMission" style="display:none"></div>
   <div class="btnrow">
     <button class="btn primary" id="btnAgain">Spela igen</button>
     <button class="btn" id="btnTheme">Välj tema</button>
@@ -237,6 +250,64 @@ let pw = { magnet: 0, x2: 0 }, shieldOn = false;
 let best = { truck: 0, unicorn: 0, dino: 0 }, muted = false;
 let lastT = performance.now();
 
+/* ---------- uppdrag (missions) ---------- */
+const MISSIONS = [
+  { icon: '🪙', text: 'Samla 40 mynt', type: 'coins', target: 40, reward: 600 },
+  { icon: '💨', text: 'Ta 5 nära-miss', type: 'near', target: 5, reward: 500 },
+  { icon: '🛣️', text: 'Kör 2 000 m', type: 'dist', target: 2000, reward: 700 },
+  { icon: '⏱️', text: 'Överlev 3 min', type: 'time', target: 180, reward: 900 },
+  { icon: '🚀', text: 'Nå farten ×6', type: 'mult', target: 6, reward: 800 },
+  { icon: '🔄', text: 'Gör 4 trick', type: 'tricks', target: 4, reward: 600 },
+  { icon: '🪙', text: 'Samla 100 mynt', type: 'coins', target: 100, reward: 1400 },
+  { icon: '💨', text: 'Ta 12 nära-miss', type: 'near', target: 12, reward: 1100 },
+  { icon: '🛣️', text: 'Kör 5 000 m', type: 'dist', target: 5000, reward: 1500 },
+  { icon: '⏱️', text: 'Överlev 6 min', type: 'time', target: 360, reward: 1800 }
+];
+let missionIdx = 0, badges = 0, nearGot = 0, tricksGot = 0, mDone = false, mDoneTxt = '', mDoneReward = 0;
+function missionProg(m) {
+  if (m.type === 'coins') return coinsGot;
+  if (m.type === 'near') return nearGot;
+  if (m.type === 'dist') return Math.floor(dist / 30);
+  if (m.type === 'time') return Math.floor(elapsed);
+  if (m.type === 'mult') return topMult;
+  return tricksGot;
+}
+function missionNum(m, p) {
+  if (m.type === 'mult') return '×' + Math.min(p, m.target).toFixed(1) + ' / ×' + m.target;
+  if (m.type === 'dist') return p + ' / ' + m.target + ' m';
+  if (m.type === 'time') return fmt(p) + ' / ' + fmt(m.target);
+  return p + ' / ' + m.target;
+}
+function renderMission() {
+  const el = $('mission'); if (!el) return;
+  if (mode !== 'play') { el.classList.remove('show'); return; }
+  const m = MISSIONS[missionIdx];
+  el.classList.add('show');
+  el.classList.toggle('done', mDone);
+  $('mIco').textContent = mDone ? '✅' : m.icon;
+  $('mTxt').textContent = mDone ? 'Uppdrag klart!' : m.text;
+  $('mNum').textContent = mDone ? '+' + mDoneReward : missionNum(m, missionProg(m));
+  $('mFill').style.width = mDone ? '100%' : Math.round(clamp(missionProg(m) / m.target, 0, 1) * 100) + '%';
+}
+function missionTick() {
+  if (mode !== 'play' || mDone) return;
+  const m = MISSIONS[missionIdx];
+  if (missionProg(m) < m.target) return;
+  mDone = true; mDoneTxt = m.text; mDoneReward = m.reward;
+  score += m.reward; badges++;
+  showToast('🏅 UPPDRAG KLART! +' + m.reward);
+  playerFloater('🏅 +' + m.reward, '#4ade80');
+  sfx.mile(); sfx.power();
+  if (navigator.vibrate) { try { navigator.vibrate([30, 30, 60]); } catch (e) {} }
+  missionIdx = (missionIdx + 1) % MISSIONS.length;
+  saveStore(); refreshBadgeLine(); renderMission();
+}
+function refreshBadgeLine() {
+  const el = $('badgeLine'); if (!el) return;
+  const m = MISSIONS[missionIdx];
+  el.textContent = badges ? '🏅 ' + badges + ' uppdrag klara — nästa: ' + m.icon + ' ' + m.text : '🏅 Nästa uppdrag: ' + m.icon + ' ' + m.text;
+}
+
 /* ---------- storage ---------- */
 function loadStore() {
   try {
@@ -244,6 +315,8 @@ function loadStore() {
     best.unicorn = +localStorage.getItem('tt_best_unicorn') || 0;
     best.dino = +localStorage.getItem('tt_best_dino') || 0;
     muted = localStorage.getItem('tt_muted') === '1';
+    missionIdx = (((+localStorage.getItem('tt_mission')) || 0) % MISSIONS.length + MISSIONS.length) % MISSIONS.length;
+    badges = +localStorage.getItem('tt_badges') || 0;
   } catch (e) { /* sandboxed */ }
 }
 function saveStore() {
@@ -252,6 +325,8 @@ function saveStore() {
     localStorage.setItem('tt_best_unicorn', String(best.unicorn));
     localStorage.setItem('tt_best_dino', String(best.dino));
     localStorage.setItem('tt_muted', muted ? '1' : '0');
+    localStorage.setItem('tt_mission', String(missionIdx));
+    localStorage.setItem('tt_badges', String(badges));
   } catch (e) { /* sandboxed */ }
 }
 
@@ -476,6 +551,7 @@ function resetWorld() {
   spawnAcc = 0; nextGap = 650; propAcc = 0; speckAcc = 0; dustAcc = 0;
   pickAcc = 0; nextPick = 480; rampAcc = 0; nextRamp = 820;
   shake = 0; nextMile = 300;
+  nearGot = 0; tricksGot = 0; mDone = false; mDoneTxt = ''; mDoneReward = 0;
   for (let d = 0; d < DRAW; d += 26) speckles.push(mkSpeck(d));
   for (let d = 0; d < DRAW; d += 95) props.push(mkProp(d));
 }
@@ -504,6 +580,7 @@ function toMenu() {
   TH = THEMES[theme];
   resetWorld();
   refreshBestLabels();
+  refreshBadgeLine();
   syncSel();
 }
 function refreshBestLabels() {
@@ -680,6 +757,8 @@ function crash() {
   $('ovSpeed').innerHTML = '×' + topMult.toFixed(1) + '<br><span style="font-size:.55em;font-weight:700;opacity:.75">' + Math.round(speed * 0.12) + ' km/h</span>';
   $('ovBest').textContent = best[theme];
   $('ovNew').style.display = isNew ? 'block' : 'none';
+  const om = $('ovMission');
+  if (om) { om.style.display = mDone ? '' : 'none'; om.textContent = mDone ? '🏅 Uppdrag klart: ' + mDoneTxt : ''; }
   setTimeout(() => { if (mode === 'over') $('over').classList.add('show'); }, 500);
 }
 function doJump() {
@@ -721,7 +800,7 @@ function shieldHit(o) {
 }
 function awardNearMiss(o) {
   const bonus = Math.round((o.tall ? 40 : 60) * (pw.x2 > 0 ? 2 : 1));
-  score += bonus;
+  score += bonus; nearGot++;
   addFloater(sx(o.d, o.lane), sy(o.d) - 46, 'NÄRA! +' + bonus, '#ffd54a');
   sfx.near();
 }
@@ -757,7 +836,7 @@ function update(dt) {
   if (spinT >= 0) {
     spinT += dt;
     if (spinT >= SPIN_DUR) {
-      spinT = -1;
+      spinT = -1; tricksGot++;
       const b = 150 * scoreMult; score += b;
       playerFloater('TRICK! +' + b, '#4ade80');
       for (let i = 0; i < 14; i++) {
@@ -831,6 +910,7 @@ function update(dt) {
       ramps.splice(i, 1); launchRamp();
     }
   }
+  missionTick();
   // dekoration
   for (let i = props.length - 1; i >= 0; i--) { const p = props[i]; p.d -= ws * dt; if (p.d < -60 || props.length > 44) props.splice(i, 1); }
   for (let i = speckles.length - 1; i >= 0; i--) { const p = speckles[i]; p.d -= ws * dt; if (p.d < -40 || speckles.length > 95) speckles.splice(i, 1); }
@@ -1648,6 +1728,7 @@ function updateHud() {
     }
     if (pb.innerHTML !== html) pb.innerHTML = html;
   }
+  renderMission();
 }
 
 /* ---------- meny-förhandsvisningar ---------- */
@@ -1802,6 +1883,7 @@ loadStore();
 setMute(muted);
 musSet('menu');
 refreshBestLabels();
+refreshBadgeLine();
 syncSel();
 resetWorld();
 requestAnimationFrame(loop);
