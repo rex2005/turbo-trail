@@ -249,6 +249,129 @@ function setMute(on) {
   $('icoOff').style.display = on ? '' : 'none';
 }
 
+/* ---------- musik (procedural synth, inga assets) ---------- */
+const MUS = { track: null, step: 0, nextT: 0, gain: null, noise: null, notes: 0 };
+const TRUCK_BASS = [82.41, 65.41, 98.00, 73.42]; // E2 C2 G2 D2
+const TRUCK_LEAD = [
+  [[2, 329.63], [4, 392], [6, 493.88], [10, 440], [12, 392], [14, 329.63]],
+  [[2, 329.63], [4, 392], [8, 523.25], [12, 493.88], [14, 392]],
+  [[2, 392], [4, 493.88], [8, 587.33], [10, 493.88], [12, 392], [14, 329.63]],
+  [[2, 293.66], [4, 440], [8, 587.33], [12, 440], [14, 369.99]]
+];
+const UNI_CH = [
+  [261.63, 329.63, 392.00, 523.25], // C
+  [220.00, 261.63, 329.63, 440.00], // Am
+  [174.61, 220.00, 261.63, 349.23], // F
+  [196.00, 246.94, 293.66, 392.00]  // G
+];
+const UNI_ARP = [0, 1, 2, 3, 3, 2, 1, 2];
+const MENU_CH = [
+  [220.00, 261.63, 329.63, 440.00], // Am
+  [174.61, 220.00, 261.63, 349.23], // F
+  [261.63, 329.63, 392.00, 523.25], // C
+  [196.00, 246.94, 293.66, 392.00]  // G
+];
+const BELLS = [1046.5, 1318.5, 1568.0, 880.0];
+function musInit() {
+  if (!AC) return;
+  if (!MUS.gain) {
+    MUS.gain = AC.createGain(); MUS.gain.gain.value = 0.5; MUS.gain.connect(master);
+    const b = AC.createBuffer(1, (AC.sampleRate * 0.4) | 0, AC.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    MUS.noise = b;
+  }
+}
+function musBpm() {
+  if (MUS.track === 'truck') return 138 + Math.min(38, Math.max(0, mult - 1) * 2.2);
+  if (MUS.track === 'unicorn') return 100;
+  return 88;
+}
+function musSet(track) {
+  musInit();
+  if (MUS.track === track) return;
+  MUS.track = track; MUS.step = 0; MUS.nextT = 0;
+}
+function musStop() { MUS.track = null; }
+function mTone(type, f, t, dur, vol, atk, lp) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(vol, 0.0002), t + (atk || 0.01));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g);
+  let out = g;
+  if (lp) { const f2 = AC.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = lp; g.connect(f2); out = f2; }
+  out.connect(MUS.gain);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+function mNoise(t, dur, vol, hp, lp) {
+  const src = AC.createBufferSource(); src.buffer = MUS.noise;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(g);
+  let last = g;
+  if (hp) { const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp; g.connect(f); last = f; }
+  if (lp) { const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; last.connect(f); last = f; }
+  last.connect(MUS.gain);
+  src.start(t); src.stop(t + dur + 0.02);
+}
+function mKick(t) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(135, t);
+  o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+  g.gain.setValueAtTime(0.85, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+  o.connect(g); g.connect(MUS.gain);
+  o.start(t); o.stop(t + 0.16);
+}
+function musStep(track, s, t, spb) {
+  const bar = (s / 16) | 0, bs = s % 16;
+  if (track === 'truck') {
+    // Groove-rock i Em–C–G–D: bas + kick/snare/hatten + leadriff
+    const root = TRUCK_BASS[bar];
+    if (bs % 2 === 0) mTone('sawtooth', bs === 14 ? root * 2 : root, t, spb * 1.7, bs === 14 ? 0.3 : 0.42, 0.008, 420);
+    if (bs === 0 || bs === 8 || bs === 11) mKick(t);
+    if (bs === 4 || bs === 12) mNoise(t, 0.13, 0.3, 1200, 7000);
+    if (bs % 2 === 1) mNoise(t, 0.025, 0.085, 8000);
+    for (const ev of TRUCK_LEAD[bar]) if (ev[0] === bs) mTone('square', ev[1], t, spb * 2.4, 0.2, 0.006, 2600);
+  } else if (track === 'unicorn') {
+    // Drömmande C–Am–F–G: harpspillorpeggio + pad + klockor
+    const ch = UNI_CH[bar];
+    if (bs % 2 === 0) mTone('triangle', ch[UNI_ARP[(bs / 2) | 0]], t, spb * 3.4, 0.15, 0.006);
+    if (bs === 0) {
+      mTone('sine', ch[0] / 2, t, spb * 15, 0.055, 0.6);
+      mTone('sine', ch[0] / 2 * 1.4983, t, spb * 15, 0.045, 0.6);
+    }
+    if ((bs === 6 || bs === 14) && Math.random() < 0.45) mTone('sine', BELLS[(Math.random() * BELLS.length) | 0], t, 1.0, 0.1, 0.005);
+  } else {
+    // Lugn menymelodi Am–F–C–G: pluck + pad + av och till
+    const ch = MENU_CH[bar];
+    if (bs % 4 === 0) mTone('triangle', ch[(bs / 4) | 0], t, 0.75, 0.15, 0.01);
+    if (bs === 10) mTone('sine', ch[2] * 2, t, 0.5, 0.05, 0.01);
+    if (bs === 0) {
+      mTone('sine', ch[0] / 2, t, spb * 15, 0.05, 0.9);
+      mTone('sine', ch[0] / 2 * 1.4983, t, spb * 15, 0.04, 0.9);
+    }
+    if (bs === 14 && Math.random() < 0.3) mTone('sine', ch[3] * 2, t, 0.8, 0.06, 0.01);
+  }
+}
+function musTick() {
+  if (!AC || !MUS.track || AC.state !== 'running') return;
+  if (!MUS.nextT || MUS.nextT < AC.currentTime) MUS.nextT = AC.currentTime + 0.05;
+  if (muted) return;
+  const spb = 60 / musBpm() / 4;
+  let guard = 0;
+  while (MUS.nextT < AC.currentTime + 0.2 && guard++ < 24) {
+    musStep(MUS.track, MUS.step, MUS.nextT, spb);
+    MUS.step = (MUS.step + 1) % 64;
+    MUS.nextT += spb;
+    MUS.notes++;
+  }
+}
+
 /* ---------- helpers (ritning) ---------- */
 function rr(x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
@@ -301,9 +424,12 @@ function startGame(th) {
   $('hudCoinIcon').className = th === 'unicorn' ? 'starIco' : 'coinIco';
   $('hudBest').textContent = best[th];
   initAudio();
+  musSet(th);
 }
 function toMenu() {
   mode = 'menu';
+  initAudio();
+  musSet('menu');
   $('hud').classList.remove('show');
   $('over').classList.remove('show');
   $('menu').classList.add('show');
@@ -434,6 +560,7 @@ function showToast(msg) {
 }
 function crash() {
   mode = 'over'; shake = 1;
+  musStop();
   sfx.crash(); crashDebris();
   if (navigator.vibrate) { try { navigator.vibrate([60, 40, 90]); } catch (e) {} }
   const sc = Math.floor(score);
@@ -1082,6 +1209,7 @@ function loop(now) {
   let dt = (now - lastT) / 1000; lastT = now;
   if (dt > 0.05) dt = 0.05;
   if (paused) return;
+  musTick();
   if (mode === 'play') update(dt);
   else if (mode === 'over') { updateParts(dt); shake = Math.max(0, shake - dt * 2.2); }
   else if (mode === 'menu') { dist += 55 * dt; }
@@ -1161,14 +1289,16 @@ window.__app = {
     spawnCoin: (lane, d) => { const dd = d !== undefined ? d : DRAW + 40; coins.push({ isCoin: true, d: dd, dPrev: dd, lane, seed: 1, taken: false }); },
     clearField: () => { obstacles.length = 0; coins.length = 0; },
     mute: on => setMute(on !== false),
-    crash: () => { if (mode === 'play') crash(); }
+    crash: () => { if (mode === 'play') crash(); },
+    audio: () => { initAudio(); return { state: AC ? AC.state : 'none', track: MUS.track }; }
   },
-  probes: { V0, JH, JD, DRAW, NEAR, speedAt, themeList: Object.keys(THEMES) }
+  probes: { V0, JH, JD, DRAW, NEAR, speedAt, themeList: Object.keys(THEMES), music: () => ({ track: MUS.track, step: MUS.step, notes: MUS.notes, bpm: musBpm(), acState: AC ? AC.state : 'none' }) }
 };
 
 /* ---------- init ---------- */
 loadStore();
 setMute(muted);
+musSet('menu');
 refreshBestLabels();
 resetWorld();
 requestAnimationFrame(loop);
