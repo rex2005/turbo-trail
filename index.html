@@ -263,7 +263,7 @@ const MISSIONS = [
   { icon: '🛣️', text: 'Kör 5 000 m', type: 'dist', target: 5000, reward: 1500 },
   { icon: '⏱️', text: 'Överlev 6 min', type: 'time', target: 360, reward: 1800 }
 ];
-let missionIdx = 0, badges = 0, nearGot = 0, tricksGot = 0, mDone = false, mDoneTxt = '', mDoneReward = 0;
+let missionIdx = 0, badges = 0, nearGot = 0, tricksGot = 0, runDone = 0;
 function missionProg(m) {
   if (m.type === 'coins') return coinsGot;
   if (m.type === 'near') return nearGot;
@@ -283,17 +283,17 @@ function renderMission() {
   if (mode !== 'play') { el.classList.remove('show'); return; }
   const m = MISSIONS[missionIdx];
   el.classList.add('show');
-  el.classList.toggle('done', mDone);
-  $('mIco').textContent = mDone ? '✅' : m.icon;
-  $('mTxt').textContent = mDone ? 'Uppdrag klart!' : m.text;
-  $('mNum').textContent = mDone ? '+' + mDoneReward : missionNum(m, missionProg(m));
-  $('mFill').style.width = mDone ? '100%' : Math.round(clamp(missionProg(m) / m.target, 0, 1) * 100) + '%';
+  el.classList.remove('done');
+  $('mIco').textContent = m.icon;
+  $('mTxt').textContent = m.text;
+  $('mNum').textContent = missionNum(m, missionProg(m));
+  $('mFill').style.width = Math.round(clamp(missionProg(m) / m.target, 0, 1) * 100) + '%';
 }
 function missionTick() {
-  if (mode !== 'play' || mDone) return;
+  if (mode !== 'play') return;
   const m = MISSIONS[missionIdx];
   if (missionProg(m) < m.target) return;
-  mDone = true; mDoneTxt = m.text; mDoneReward = m.reward;
+  runDone++;
   score += m.reward; badges++;
   showToast('🏅 UPPDRAG KLART! +' + m.reward);
   playerFloater('🏅 +' + m.reward, '#4ade80');
@@ -551,7 +551,7 @@ function resetWorld() {
   spawnAcc = 0; nextGap = 650; propAcc = 0; speckAcc = 0; dustAcc = 0;
   pickAcc = 0; nextPick = 480; rampAcc = 0; nextRamp = 820;
   shake = 0; nextMile = 300;
-  nearGot = 0; tricksGot = 0; mDone = false; mDoneTxt = ''; mDoneReward = 0;
+  nearGot = 0; tricksGot = 0; runDone = 0;
   for (let d = 0; d < DRAW; d += 26) speckles.push(mkSpeck(d));
   for (let d = 0; d < DRAW; d += 95) props.push(mkProp(d));
 }
@@ -758,7 +758,7 @@ function crash() {
   $('ovBest').textContent = best[theme];
   $('ovNew').style.display = isNew ? 'block' : 'none';
   const om = $('ovMission');
-  if (om) { om.style.display = mDone ? '' : 'none'; om.textContent = mDone ? '🏅 Uppdrag klart: ' + mDoneTxt : ''; }
+  if (om) { om.style.display = runDone ? '' : 'none'; om.textContent = runDone ? '🏅 ' + runDone + ' uppdrag klara i denna åkning!' : ''; }
   setTimeout(() => { if (mode === 'over') $('over').classList.add('show'); }, 500);
 }
 function doJump() {

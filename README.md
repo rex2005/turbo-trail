@@ -17,7 +17,7 @@ Byggt för mobil (swipe/gester) men funkar med tangentbord på desktop.
 - Nära-miss-bonus: +60 vid hop över hoppsbart hinder i egen fil, eller tätt förbi i grannfil; höga hinder ger +40 (dubbelt med 2×).
 - Ramper: högre och längre hopp än vanligt + **2 trick** per rampe — svep ←/→ i luften = spin, **+150** per trick (dubbelt med 2×).
 - Rekord per tema sparas lokalt (localStorage).
-- **Uppdrag:** pool av 10 roterande uppgifter (samla mynt, nära-miss, körd distans, överlevnadstid, nådd fart, trick) — ett aktivt i taget med progress-chip nere till vänster. Klart: bonuspoäng (+500–1800), toast + 🏅-badge. Badges och aktuellt uppdrag sparas i localStorage; menyn visar antal klara uppdrag och nästa uppgift.
+- **Uppdrag:** pool av 10 roterande uppgifter (samla mynt, nära-miss, körd distans, överlevnadstid, nådd fart, trick) — ett aktivt i taget med progress-chip nere till vänster; när ett slutförs laddas nästa direkt inne i åkningen (kedjor möjliga). Klart: bonuspoäng (+500–1800), toast + 🏅-badge. Badges och aktuellt uppdrag sparas i localStorage; menyn visar antal klara uppdrag och nästa uppgift.
 
 ## Teman
 | Tema | Värld | Hinder (höga = ej hoppsbara) | Samlingsbar |
